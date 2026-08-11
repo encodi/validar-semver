@@ -1,17 +1,17 @@
-// Capa de cobro con x402: cada tool call paga una vez antes de ejecutarse.
-// El pago viaja dentro del propio JSON-RPC de MCP (campo `_meta`), no como
-// header HTTP — por eso no hace falta tocar el transporte, solo envolver los
-// handlers de cada tool con `paid(...)`.
+// x402 billing layer: every tool call pays once before it executes. The
+// payment travels inside the MCP JSON-RPC itself (the `_meta` field), not as
+// an HTTP header — so the transport doesn't need to change, only each tool
+// handler gets wrapped with `paid(...)`.
 //
-// Red: Base mainnet — dinero real (USDC de verdad). eip155:8453 es el chain
-// id CAIP-2 de Base; eip155:84532 sería Base Sepolia (testnet).
+// Network: Base mainnet — real money (real USDC). eip155:8453 is Base's
+// CAIP-2 chain id; eip155:84532 would be Base Sepolia (testnet).
 //
-// Facilitator: el público de x402.org (`https://x402.org/facilitator`) NO
-// soporta Base mainnet — probado en vivo, solo tiene testnets (Base Sepolia,
-// Solana devnet, etc.). Para cobrar en mainnet hace falta el facilitator de
-// Coinbase Developer Platform (CDP), que sí soporta Base real. Necesita una
-// API key gratis (CDP_API_KEY_ID / CDP_API_KEY_SECRET, seteadas como secrets
-// de Wrangler — nunca hardcodeadas acá ni committeadas).
+// Facilitator: the public one at x402.org (`https://x402.org/facilitator`)
+// does NOT support Base mainnet — verified live, it only has testnets (Base
+// Sepolia, Solana devnet, etc.). Charging on mainnet requires the Coinbase
+// Developer Platform (CDP) facilitator, which does support real Base. It
+// needs a free API key (CDP_API_KEY_ID / CDP_API_KEY_SECRET, set as Wrangler
+// secrets — never hardcoded here or committed).
 
 import { createFacilitatorConfig } from "@coinbase/x402";
 import { createPaymentWrapper, x402ResourceServer } from "@x402/mcp";
@@ -34,8 +34,8 @@ async function buildPaymentContext(cdpApiKeyId: string, cdpApiKeySecret: string)
 	const facilitatorClient = new HTTPFacilitatorClient(facilitatorConfig);
 	const resourceServer = new x402ResourceServer(facilitatorClient);
 	resourceServer.register(NETWORK, new ExactEvmScheme());
-	// initialize() le pregunta al facilitator qué esquemas/redes soporta —
-	// es la única llamada de red de todo este archivo.
+	// initialize() asks the facilitator which schemes/networks it supports —
+	// the only network call in this whole file.
 	await resourceServer.initialize();
 
 	const wrapperFor = async (price: string) => {
@@ -53,11 +53,11 @@ async function buildPaymentContext(cdpApiKeyId: string, cdpApiKeySecret: string)
 	return { paidSemver };
 }
 
-// Memoizado a nivel de módulo: el isolate de Workers se reusa entre requests
-// (warm start), así que resourceServer.initialize() y buildPaymentRequirements
-// corren una sola vez por isolate, no en cada llamada. Si falla (facilitator
-// caído, credenciales inválidas), se limpia el cache para que el próximo
-// request reintente en vez de quedar roto hasta que el isolate se recicle.
+// Memoized at module scope: the Workers isolate is reused across requests
+// (warm start), so resourceServer.initialize() and buildPaymentRequirements
+// run once per isolate, not on every call. If it fails (facilitator down,
+// invalid credentials), the cache is cleared so the next request retries
+// instead of staying broken until the isolate recycles.
 let paymentContextPromise: Promise<PaymentWrappers> | null = null;
 
 export function getPaymentContext(env: Pick<Env, "CDP_API_KEY_ID" | "CDP_API_KEY_SECRET">): Promise<PaymentWrappers> {

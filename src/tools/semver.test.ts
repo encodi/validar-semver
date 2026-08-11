@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { MAX_RANGES, MAX_RANGE_LENGTH, validarSemver } from "./semver";
+import { MAX_RANGES, MAX_RANGE_LENGTH, validateSemver } from "./semver";
 
-describe("validarSemver", () => {
-	it("resuelve satisfacción real de rangos caret y tilde", () => {
-		const out = validarSemver({
+describe("validateSemver", () => {
+	it("resolves real satisfaction for caret and tilde ranges", () => {
+		const out = validateSemver({
 			version: "1.2.3",
 			ranges: ["^1.2.3", "^1.3.0", "~1.2.0", "~1.3.0", "2.x"],
 		});
@@ -17,24 +17,24 @@ describe("validarSemver", () => {
 		}
 	});
 
-	it("normaliza una versión con prefijo 'v' y espacios", () => {
-		const out = validarSemver({ version: "v1.2.3", ranges: ["^1.0.0"] });
+	it("normalizes a version with a 'v' prefix", () => {
+		const out = validateSemver({ version: "v1.2.3", ranges: ["^1.0.0"] });
 
 		expect(out.valid_version).toBe(true);
 		expect(out.normalized_version).toBe("1.2.3");
 		expect(out.results[0].satisfies).toBe(true);
 	});
 
-	it("no crashea con una versión inválida: devuelve error claro y sin resultados", () => {
-		const out = validarSemver({ version: "no-es-semver", ranges: ["^1.0.0"] });
+	it("doesn't crash on an invalid version: returns a clear error and no results", () => {
+		const out = validateSemver({ version: "not-a-semver", ranges: ["^1.0.0"] });
 
 		expect(out.valid_version).toBe(false);
 		expect(out.error).toBeTruthy();
 		expect(out.results).toEqual([]);
 	});
 
-	it("reporta un rango inválido sin invalidar los demás rangos de la misma llamada", () => {
-		const out = validarSemver({ version: "1.0.0", ranges: ["^1.0.0", "no-es-un-rango"] });
+	it("reports an invalid range without invalidating the other ranges in the same call", () => {
+		const out = validateSemver({ version: "1.0.0", ranges: ["^1.0.0", "not-a-range"] });
 
 		expect(out.valid_version).toBe(true);
 		expect(out.results[0]).toEqual({
@@ -49,29 +49,29 @@ describe("validarSemver", () => {
 		expect(out.results[1].error).toBeTruthy();
 	});
 
-	it("por defecto, un rango sin tag de pre-release no matchea una pre-release dentro de sus bordes numéricos", () => {
-		const sinPrerelease = validarSemver({ version: "1.3.0-beta.1", ranges: ["^1.2.3"] });
-		expect(sinPrerelease.results[0].satisfies).toBe(false);
+	it("by default, a plain range doesn't match a prerelease within its numeric bounds", () => {
+		const withoutPrerelease = validateSemver({ version: "1.3.0-beta.1", ranges: ["^1.2.3"] });
+		expect(withoutPrerelease.results[0].satisfies).toBe(false);
 
-		const conPrerelease = validarSemver({
+		const withPrerelease = validateSemver({
 			version: "1.3.0-beta.1",
 			ranges: ["^1.2.3"],
 			include_prereleases: true,
 		});
-		expect(conPrerelease.results[0].satisfies).toBe(true);
+		expect(withPrerelease.results[0].satisfies).toBe(true);
 	});
 
-	it("respeta el máximo de rangos por llamada", () => {
+	it("enforces the maximum number of ranges per call", () => {
 		const ranges = Array.from({ length: MAX_RANGES + 1 }, () => "^1.0.0");
-		const out = validarSemver({ version: "1.0.0", ranges });
+		const out = validateSemver({ version: "1.0.0", ranges });
 
 		expect(out.valid_version).toBe(false);
 		expect(out.error).toContain(`${MAX_RANGES}`);
 		expect(out.results).toEqual([]);
 	});
 
-	it("respeta el máximo de longitud por rango", () => {
-		const out = validarSemver({ version: "1.0.0", ranges: ["^1.0.0".padEnd(MAX_RANGE_LENGTH + 1, "0")] });
+	it("enforces the maximum length per range", () => {
+		const out = validateSemver({ version: "1.0.0", ranges: ["^1.0.0".padEnd(MAX_RANGE_LENGTH + 1, "0")] });
 
 		expect(out.valid_version).toBe(false);
 		expect(out.error).toContain(`${MAX_RANGE_LENGTH}`);

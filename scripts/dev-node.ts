@@ -1,28 +1,28 @@
-// Servidor de desarrollo local que NO usa wrangler/workerd.
+// Local dev server that does NOT use wrangler/workerd.
 //
-// Por qué existe: workerd (el runtime real de Cloudflare Workers) requiere
-// macOS 13.5+, y esta máquina tiene una versión más vieja, así que
-// `wrangler dev` falla con un error duro. El handler de src/index.ts,
-// en cambio, es Fetch API estándar (Request/Response) sin bindings de
-// Cloudflare (sin KV, sin Durable Objects, sin `env`/`ctx` reales) — así que
-// corre igual en Node puro. Este archivo solo traduce entre el servidor HTTP
-// de Node (node:http) y las Request/Response web-estándar que espera el
-// handler, para poder probar las tools con curl o el MCP Inspector antes de
-// depender de wrangler o de una cuenta de Cloudflare.
+// Why it exists: workerd (the real Cloudflare Workers runtime) requires
+// macOS 13.5+, and this machine has an older version, so `wrangler dev`
+// fails with a hard error. The handler in src/index.ts, on the other hand,
+// is plain Fetch API (Request/Response) with no Cloudflare bindings (no KV,
+// no Durable Objects, no real `env`/`ctx`) — so it runs the same in plain
+// Node. This file just translates between Node's HTTP server (node:http)
+// and the standard Request/Response the handler expects, so the tools can be
+// tested with curl or the MCP Inspector without depending on wrangler or a
+// Cloudflare account.
 //
-// Esto NO reemplaza probar con wrangler dev/deploy en algún momento (para
-// confirmar que también corre bien dentro del runtime real de Cloudflare),
-// pero para iterar sobre la lógica de las tools es equivalente: es el mismo
-// código de src/index.ts.
+// This does NOT replace testing with wrangler dev/deploy at some point (to
+// confirm it also runs fine inside the real Cloudflare runtime), but for
+// iterating on tool logic it's equivalent: it's the exact same code from
+// src/index.ts.
 
 import { existsSync } from "node:fs";
 import http from "node:http";
 import { Readable } from "node:stream";
 import worker from "../src/index";
 
-// Las credenciales viven fuera de este repo, compartidas por todas las tools
-// de la fábrica (ver ~/.mcp-tools-factory-credentials.env), no en un
-// `.dev.vars` local por proyecto.
+// Credentials live outside this repo, shared across all tools in this
+// factory (see ~/.mcp-tools-factory-credentials.env), not in a per-project
+// local `.dev.vars`.
 const sharedCredentialsPath = `${process.env.HOME}/.mcp-tools-factory-credentials.env`;
 if (existsSync(sharedCredentialsPath)) {
 	process.loadEnvFile(sharedCredentialsPath);
@@ -57,14 +57,14 @@ const server = http.createServer(async (req, res) => {
 		const request = new Request(url, {
 			method: req.method,
 			headers: toWebHeaders(req.headers),
-			// @ts-expect-error -- Node necesita duplex:"half" para body streaming, no está tipado en RequestInit todavía.
+			// @ts-expect-error -- Node needs duplex:"half" for body streaming, not typed in RequestInit yet.
 			duplex: hasBody ? "half" : undefined,
 			body: hasBody ? (Readable.toWeb(req) as unknown as ReadableStream) : undefined,
 		});
 
-		// ctx está vacío porque este handler no usa bindings de Cloudflare más
-		// allá de `env` (ver el comentario de arriba). Si en el futuro agregás
-		// KV/DO/etc, este shim ya no alcanza y hay que probar con wrangler dev.
+		// ctx is empty because this handler doesn't use any Cloudflare bindings
+		// beyond `env` (see the comment above). If you add KV/DO/etc later, this
+		// shim won't be enough anymore and you'll need to test with wrangler dev.
 		const response = await worker.fetch(request, env, {} as ExecutionContext);
 
 		res.statusCode = response.status;
@@ -77,10 +77,10 @@ const server = http.createServer(async (req, res) => {
 		}
 	} catch (err) {
 		res.statusCode = 500;
-		res.end(`Error interno del shim de dev: ${err instanceof Error ? err.stack : String(err)}`);
+		res.end(`Internal dev shim error: ${err instanceof Error ? err.stack : String(err)}`);
 	}
 });
 
 server.listen(PORT, () => {
-	console.log(`MCP server (Node, sin wrangler) escuchando en http://localhost:${PORT}/mcp`);
+	console.log(`MCP server (Node, no wrangler) listening on http://localhost:${PORT}/mcp`);
 });

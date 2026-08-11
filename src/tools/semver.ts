@@ -1,19 +1,19 @@
-// Lógica pura de la tool "validar_semver". No depende de nada de Workers ni del
-// SDK de MCP a propósito: así se puede testear con vitest normal (Node), sin
-// necesitar el runtime de Cloudflare, y se puede reusar desde src/index.ts.
+// Pure logic for the "validate_semver" tool. Deliberately has zero Workers or
+// MCP SDK imports, so it can be tested with plain vitest (Node), without
+// needing the Cloudflare runtime, and reused from src/index.ts.
 //
-// Usa el motor real de semver de npm (el mismo que resuelve `^`/`~`/rangos en
-// package.json), no una suposición del modelo sobre qué debería matchear un
-// rango. El propio paquete `semver` ya rechaza strings de más de 256
-// caracteres (protección contra ReDoS incorporada en la librería), pero igual
-// acotamos la cantidad de rangos por llamada para no multiplicar el trabajo.
+// Uses npm's real semver engine (the same one that resolves `^`/`~` ranges in
+// package.json), not a model guess about what a range should match. The
+// `semver` package itself already rejects strings longer than 256 characters
+// (built-in ReDoS protection), but we still cap the number of ranges per call
+// so the work doesn't multiply.
 
 import { satisfies, valid, validRange } from "semver";
 
 export const MAX_RANGES = 50;
 export const MAX_RANGE_LENGTH = 256;
 
-export interface ValidarSemverInput {
+export interface ValidateSemverInput {
 	version: string;
 	ranges: string[];
 	include_prereleases?: boolean;
@@ -27,19 +27,19 @@ export interface RangeResult {
 	error: string | null;
 }
 
-export interface ValidarSemverOutput {
+export interface ValidateSemverOutput {
 	valid_version: boolean;
 	normalized_version: string | null;
 	error: string | null;
 	results: RangeResult[];
 }
 
-export function validarSemver({ version, ranges, include_prereleases = false }: ValidarSemverInput): ValidarSemverOutput {
+export function validateSemver({ version, ranges, include_prereleases = false }: ValidateSemverInput): ValidateSemverOutput {
 	if (ranges.length > MAX_RANGES) {
 		return {
 			valid_version: false,
 			normalized_version: null,
-			error: `Se recibieron ${ranges.length} ranges; el máximo es ${MAX_RANGES}.`,
+			error: `Received ${ranges.length} ranges; the maximum is ${MAX_RANGES}.`,
 			results: [],
 		};
 	}
@@ -49,20 +49,20 @@ export function validarSemver({ version, ranges, include_prereleases = false }: 
 		return {
 			valid_version: false,
 			normalized_version: null,
-			error: `Un range supera el máximo de ${MAX_RANGE_LENGTH} caracteres.`,
+			error: `A range exceeds the maximum of ${MAX_RANGE_LENGTH} characters.`,
 			results: [],
 		};
 	}
 
-	// `semver.valid` es la única fuente de verdad de si `version` es un semver
-	// bien formado (incluye pre-release y metadata de build). Si no lo es, no
-	// tiene sentido evaluar rangos contra ella.
+	// `semver.valid` is the single source of truth for whether `version` is a
+	// well-formed semver (including prerelease and build metadata). If it
+	// isn't, there's no point evaluating ranges against it.
 	const normalizedVersion = valid(version);
 	if (normalizedVersion === null) {
 		return {
 			valid_version: false,
 			normalized_version: null,
-			error: `"${version}" no es una versión semver válida (formato esperado: MAJOR.MINOR.PATCH[-prerelease][+build]).`,
+			error: `"${version}" is not a valid semver version (expected format: MAJOR.MINOR.PATCH[-prerelease][+build]).`,
 			results: [],
 		};
 	}
@@ -70,9 +70,9 @@ export function validarSemver({ version, ranges, include_prereleases = false }: 
 	const options = { includePrerelease: include_prereleases };
 
 	const results: RangeResult[] = ranges.map((range) => {
-		// `semver.validRange` devuelve la forma normalizada del rango (comparadores
-		// expandidos) si es válido, o null si no lo es — sirve tanto para validar
-		// como para mostrar cómo lo interpretó el motor.
+		// `semver.validRange` returns the normalized form of the range (expanded
+		// comparators) if it's valid, or null if it isn't — useful both for
+		// validation and to show how the engine interpreted it.
 		const normalizedRange = validRange(range, options);
 
 		if (normalizedRange === null) {
@@ -81,7 +81,7 @@ export function validarSemver({ version, ranges, include_prereleases = false }: 
 				valid_range: false,
 				normalized_range: null,
 				satisfies: null,
-				error: `"${range}" no es un rango semver válido.`,
+				error: `"${range}" is not a valid semver range.`,
 			};
 		}
 

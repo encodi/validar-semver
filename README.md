@@ -1,65 +1,65 @@
 # validar-semver
 
-Servidor MCP remoto (Cloudflare Workers) con una tool que resuelve satisfacción real de rangos semver:
+Remote MCP server (Cloudflare Workers) with one tool that resolves real semver range satisfaction:
 
-- **`validar_semver`** — evalúa una versión (ej: `1.2.3`) contra una lista de rangos (`^1.2.3`, `~2.0`, `2.x`, `>=1.0.0 <2.0.0`, ...) usando el mismo motor semver que usa npm ([`semver`](https://www.npmjs.com/package/semver)), no una suposición del modelo sobre qué debería matchear.
+- **`validate_semver`** — evaluates a version (e.g. `1.2.3`) against a list of ranges (`^1.2.3`, `~2.0`, `2.x`, `>=1.0.0 <2.0.0`, ...) using the same semver engine npm uses ([`semver`](https://www.npmjs.com/package/semver)), not a model guess about what should match.
 
-Sin base de datos, sin estado persistente: cada llamada crea un `McpServer` nuevo (ver `createServer()` en `src/index.ts`) y es autocontenida.
+No database, no persistent state: each call builds a fresh `McpServer` (see `createServer()` in `src/index.ts`) and is self-contained.
 
-## Cobro (x402)
+## Billing (x402)
 
-Cobra por llamada vía [x402](https://x402.org) — pago en USDC real sobre **Base mainnet**, contra el facilitator de Coinbase Developer Platform (CDP). El pago viaja dentro del propio JSON-RPC de MCP (`_meta`), no como header HTTP; ver `src/payments.ts`.
+Charges per call via [x402](https://x402.org) — real USDC payment on **Base mainnet**, against the Coinbase Developer Platform (CDP) facilitator. The payment travels inside the MCP JSON-RPC itself (`_meta`), not as an HTTP header; see `src/payments.ts`.
 
-| Tool | Precio |
+| Tool | Price |
 |---|---|
-| `validar_semver` | $0.01 USDC |
+| `validate_semver` | $0.01 USDC |
 
-Un `tools/call` sin pago devuelve `isError: true` con los `accepts` (red, monto, `payTo`) que el cliente necesita para pagar y reintentar — no una excepción sin explicar.
+An unpaid `tools/call` returns `isError: true` with the `accepts` (network, amount, `payTo`) the client needs to pay and retry — not an unexplained exception.
 
-## Estructura
+## Structure
 
 ```
 src/
-  index.ts        # registra la tool en el McpServer y expone el handler HTTP MCP
-  payments.ts     # cobro x402 sobre Base mainnet vía facilitator de CDP
+  index.ts        # registers the tool in the McpServer and exposes the MCP HTTP handler
+  payments.ts     # x402 billing on Base mainnet via the CDP facilitator
   tools/
-    semver.ts       # lógica pura de validar_semver (testeable sin Workers)
+    semver.ts       # pure logic for validate_semver (testable without Workers)
     semver.test.ts
 scripts/
-  dev-node.ts     # servidor de dev que corre el handler en Node puro, sin wrangler
+  dev-node.ts     # dev server that runs the handler in plain Node, no wrangler
 ```
 
-## Correrlo local
+## Running it locally
 
-⚠️ **Nota sobre `wrangler dev`**: el runtime real de Cloudflare Workers (`workerd`) requiere **macOS 13.5+**. Si tu Mac tiene una versión más vieja, `wrangler dev` (y `npm run dev`) van a fallar. Este proyecto trae un shim en Node puro que corre exactamente el mismo `fetch()` handler sin necesitar `workerd`.
+⚠️ **Note on `wrangler dev`**: the real Cloudflare Workers runtime (`workerd`) requires **macOS 13.5+**. If your Mac has an older version, `wrangler dev` (and `npm run dev`) will fail. This project includes a plain-Node shim that runs the exact same `fetch()` handler without needing `workerd`.
 
-### 1. Instalar dependencias
+### 1. Install dependencies
 
 ```bash
 npm install
 ```
 
-### 2. Correr los tests unitarios
+### 2. Run the unit tests
 
 ```bash
 npm test
 ```
 
-### 3a. Si tu wrangler dev funciona (macOS 13.5+, Linux, Windows)
+### 3a. If your wrangler dev works (macOS 13.5+, Linux, Windows)
 
 ```bash
 npm run dev
 ```
 
-### 3b. Si `wrangler dev` falla por versión de macOS
+### 3b. If `wrangler dev` fails because of the macOS version
 
 ```bash
 npm run dev:node
 ```
 
-Levanta en `http://localhost:8787/mcp`, leyendo las credenciales de CDP desde `~/.mcp-tools-factory-credentials.env` (compartidas entre todas las tools de esta fábrica).
+Starts at `http://localhost:8787/mcp`, reading CDP credentials from `~/.mcp-tools-factory-credentials.env` (shared across all tools in this factory).
 
-### 4. Probar con curl
+### 4. Test with curl
 
 ```bash
 # 1) initialize
@@ -74,20 +74,20 @@ curl -s -X POST http://localhost:8787/mcp \
   -H "Accept: application/json, text/event-stream" \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
 
-# 3) tools/call — validar_semver
+# 3) tools/call — validate_semver
 curl -s -X POST http://localhost:8787/mcp \
   -H "Content-Type: application/json" \
   -H "Accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"validar_semver","arguments":{"version":"1.2.3","ranges":["^1.2.3","^1.3.0","~1.2.0","2.x"]}}}'
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"validate_semver","arguments":{"version":"1.2.3","ranges":["^1.2.3","^1.3.0","~1.2.0","2.x"]}}}'
 ```
 
-Las respuestas vienen como Server-Sent Events (`event: message` + `data: {...}`); el `data:` es la respuesta JSON-RPC de siempre.
+Responses come as Server-Sent Events (`event: message` + `data: {...}`); the `data:` line is the usual JSON-RPC response.
 
-## Deploy y listados
+## Deploy and listings
 
-Desplegado en `https://validar-semver.encodari.workers.dev/mcp` (Cloudflare Workers). Publicado en el [registry oficial de MCP](https://registry.modelcontextprotocol.io), [Smithery](https://smithery.ai), [mcp.so](https://mcp.so) y con PR abierto a [awesome-mcp-servers](https://github.com/punkpeye/awesome-mcp-servers).
+Deployed at `https://validar-semver.encodari.workers.dev/mcp` (Cloudflare Workers). Published on the [official MCP registry](https://registry.modelcontextprotocol.io), [Smithery](https://smithery.ai), [mcp.so](https://mcp.so), and with an open PR to [awesome-mcp-servers](https://github.com/punkpeye/awesome-mcp-servers).
 
-## Qué NO hace (todavía)
+## What it doesn't do (yet)
 
-- Cobra en Base mainnet con dinero real. Para volver a testnet (Base Sepolia, `eip155:84532`) durante desarrollo, cambiá `NETWORK` en `src/payments.ts`.
-- No tiene base de datos ni estado persistente entre llamadas (más allá de la config de cobro, cacheada en memoria por isolate — ver `src/payments.ts`).
+- Charges on Base mainnet with real money. To switch back to testnet (Base Sepolia, `eip155:84532`) during development, change `NETWORK` in `src/payments.ts`.
+- No database or persistent state between calls (beyond the billing config, cached in memory per isolate — see `src/payments.ts`).
