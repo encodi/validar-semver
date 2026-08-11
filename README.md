@@ -1,5 +1,7 @@
 # validar-semver
 
+[![validar-semver MCP server](https://glama.ai/mcp/servers/encodi/validar-semver/badges/score.svg)](https://glama.ai/mcp/servers/encodi/validar-semver)
+
 Remote MCP server (Cloudflare Workers) with one tool that resolves real semver range satisfaction:
 
 - **`validate_semver`** — evaluates a version (e.g. `1.2.3`) against a list of ranges (`^1.2.3`, `~2.0`, `2.x`, `>=1.0.0 <2.0.0`, ...) using the same semver engine npm uses ([`semver`](https://www.npmjs.com/package/semver)), not a model guess about what should match.
